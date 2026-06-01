@@ -1,0 +1,130 @@
+{
+  "_comment": "Registro 100% configurable. Para AGREGAR una herramienta, copia un bloque y edita: id, name, group, check (comando que retorna 0 si ya esta instalado), install (comando de instalacion), inputs (campos que pide al usuario), config (comandos que usan esos inputs). Placeholders disponibles: {REPO} = carpeta del proyecto, y {clave} de cada input.",
+
+  "groups": [
+    { "id": "base",  "name": "Base del sistema",   "icon": "🧱" },
+    { "id": "lang",  "name": "Lenguajes y runtimes","icon": "🧪" },
+    { "id": "shell", "name": "Terminal / Shell",    "icon": "🐚" },
+    { "id": "cli",   "name": "Herramientas CLI",    "icon": "🛠️" },
+    { "id": "apps",  "name": "Aplicaciones",        "icon": "🖥️" }
+  ],
+
+  "tools": [
+    {
+      "id": "homebrew",
+      "name": "Homebrew",
+      "group": "base",
+      "description": "Gestor de paquetes de macOS. Base para instalar casi todo lo demas.",
+      "check": "command -v brew",
+      "install": "NONINTERACTIVE=1 /bin/bash -c \"$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)\"",
+      "note": "Normalmente ya queda instalado por el arranque (setup.command)."
+    },
+    {
+      "id": "git",
+      "name": "Git",
+      "group": "base",
+      "description": "Control de versiones. Configura tu identidad para tus commits.",
+      "check": "command -v git",
+      "install": null,
+      "inputs": [
+        { "key": "name",  "label": "Nombre (user.name)",  "placeholder": "Juan Morales",     "required": true },
+        { "key": "email", "label": "Email (user.email)",  "placeholder": "juan@ejemplo.com", "required": true }
+      ],
+      "config": [
+        "git config --global user.name {name}",
+        "git config --global user.email {email}",
+        "git config --global init.defaultBranch main",
+        "git config --global credential.helper osxkeychain",
+        "git config --global pull.rebase false"
+      ]
+    },
+    {
+      "id": "node",
+      "name": "Node.js (LTS)",
+      "group": "lang",
+      "description": "Entorno de JavaScript + npm. Para webs, backends, herramientas.",
+      "check": "command -v node",
+      "install": "brew install node"
+    },
+    {
+      "id": "python",
+      "name": "Python 3",
+      "group": "lang",
+      "description": "Lenguaje Python 3 + pip.",
+      "check": "command -v python3",
+      "install": "brew install python"
+    },
+    {
+      "id": "ohmyzsh",
+      "name": "Oh My Zsh",
+      "group": "shell",
+      "description": "Framework para tu Terminal (temas, plugins, atajos).",
+      "check": "[ -d \"$HOME/.oh-my-zsh\" ]",
+      "install": "RUNZSH=no CHSH=no KEEP_ZSHRC=yes sh -c \"$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)\""
+    },
+    {
+      "id": "powerlevel10k",
+      "name": "Powerlevel10k",
+      "group": "shell",
+      "description": "Tema de prompt rapido y elegante para Oh My Zsh.",
+      "check": "[ -d \"$HOME/.oh-my-zsh/custom/themes/powerlevel10k\" ]",
+      "install": "git clone --depth=1 https://github.com/romkatv/powerlevel10k.git \"$HOME/.oh-my-zsh/custom/themes/powerlevel10k\""
+    },
+    {
+      "id": "gh",
+      "name": "GitHub CLI",
+      "group": "cli",
+      "description": "Cliente oficial de GitHub. Permite el login seguro (gh auth login).",
+      "check": "command -v gh",
+      "install": "brew install gh"
+    },
+    {
+      "id": "fzf",
+      "name": "fzf (buscador difuso)",
+      "group": "cli",
+      "description": "Buscador interactivo para historial y archivos (Ctrl-R potenciado).",
+      "check": "command -v fzf",
+      "install": "brew install fzf"
+    },
+    {
+      "id": "ranger",
+      "name": "ranger (explorador de archivos)",
+      "group": "cli",
+      "description": "Explorador de archivos dentro de la Terminal.",
+      "check": "command -v ranger",
+      "install": "brew install ranger"
+    },
+    {
+      "id": "jq",
+      "name": "jq (procesador JSON)",
+      "group": "cli",
+      "description": "Lee y transforma JSON desde la Terminal.",
+      "check": "command -v jq",
+      "install": "brew install jq"
+    },
+    {
+      "id": "tree",
+      "name": "tree",
+      "group": "cli",
+      "description": "Muestra carpetas en forma de arbol.",
+      "check": "command -v tree",
+      "install": "brew install tree"
+    },
+    {
+      "id": "wget",
+      "name": "wget",
+      "group": "cli",
+      "description": "Descarga archivos desde la Terminal.",
+      "check": "command -v wget",
+      "install": "brew install wget"
+    },
+    {
+      "id": "vscode",
+      "name": "Visual Studio Code",
+      "group": "apps",
+      "description": "Editor de codigo de Microsoft.",
+      "check": "[ -d \"/Applications/Visual Studio Code.app\" ]",
+      "install": "brew install --cask visual-studio-code"
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MacForge</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="logo">🔨</span>
+      <div>
+        <h1>MacForge</h1>
+        <p>Forja tu Mac de desarrollo en minutos</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button id="selectAll" class="ghost">Marcar faltantes</button>
+      <button id="clearAll" class="ghost">Limpiar</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="tools" class="tools">
+      <div class="loading">Cargando herramientas…</div>
+    </section>
+
+    <aside class="sidebar">
+      <div class="summary card">
+        <h3>Resumen</h3>
+        <p><span id="countSel">0</span> seleccionadas</p>
+        <button id="runBtn" class="primary" disabled>▶ Instalar seleccionadas</button>
+        <button id="ghBtn" class="secondary">🔐 Login de GitHub (gh)</button>
+        <p class="hint">El login de GitHub abre una Terminal segura (no escribes tokens aquí).</p>
+      </div>
+
+      <div id="console" class="console card hidden">
+        <div class="console-head">
+          <h3>Progreso</h3>
+          <span id="stepLabel"></span>
+        </div>
+        <div class="progress"><div id="bar"></div></div>
+        <pre id="log"></pre>
+      </div>
+    </aside>
+  </main>
+
+  <footer>
+    <span>Todo es configurable en <code>tools.json</code> · Hecho para reutilizarse</span>
+    <button id="quitBtn" class="ghost small">Salir</button>
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>

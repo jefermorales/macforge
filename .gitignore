@@ -1,0 +1,8 @@
+# macOS
+.DS_Store
+.AppleDouble
+# logs / temporales
+*.log
+/tmp/
+# respaldos locales
+.dotfiles-backup/

@@ -1,0 +1,9 @@
+#!/bin/bash
+# Lanzador de MacForge.app -> abre setup.command (que muestra el arranque en Terminal).
+# El .app vive DENTRO de la carpeta del proyecto, junto a setup.command.
+HERE="$(cd "$(dirname "$0")/../../.." && pwd)"   # carpeta del proyecto (padre del .app)
+if [ -f "$HERE/setup.command" ]; then
+  open "$HERE/setup.command"
+else
+  osascript -e 'display alert "MacForge" message "No encontré setup.command. Mantén MacForge.app dentro de la carpeta del proyecto."'
+fi
