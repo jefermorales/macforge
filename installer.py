@@ -2,19 +2,23 @@
 """
 MacForge — backend (solo stdlib, sin dependencias).
 
-Qué hace:
-  1. Sirve la interfaz web (carpeta ui/) en un puerto local.
-  2. Expone una mini API:
-       GET  /api/tools      -> lista de herramientas + si ya estan instaladas
-       POST /api/run        -> instala/configura lo seleccionado (progreso en vivo, NDJSON)
-       GET  /api/gh-login   -> abre Terminal con 'gh auth login' (login seguro)
-       GET  /api/quit       -> apaga el servidor
-  3. Abre el navegador automaticamente.
+Sirve la UI web y expone una mini API:
+   GET  /api/tools      -> herramientas + si ya estan instaladas
+   POST /api/run        -> instala/configura lo seleccionado (progreso en vivo, NDJSON)
+   GET  /api/gh-login   -> abre Terminal con 'gh auth login' (login seguro)
+   GET  /api/ping       -> "latido" del navegador (mantiene vivo el servidor)
+   POST /api/config     -> ajustes de cierre (watchdog / cerrar terminal)
+   GET  /api/panic      -> mata procesos de MacForge anteriores
+   GET  /api/update     -> git pull (actualiza tools.json)
+   GET|POST /api/quit   -> apaga TODO (proceso + puerto)
 
-Se ejecuta con:  python3 installer.py   (normalmente lo lanza setup.command)
+Cierre a prueba de balas: si el navegador deja de mandar "latidos" (cerraste la
+pestaña/ventana), el watchdog apaga el servidor solo y libera el puerto. Nada queda
+en background. (Se puede desactivar desde Configuraciones.)
 """
 import http.server
 import socketserver
+import socket
 import json
 import os
 import sys
@@ -28,9 +32,7 @@ from urllib.parse import urlparse
 REPO = os.path.dirname(os.path.abspath(__file__))
 UI_DIR = os.path.join(REPO, "ui")
 TOOLS_FILE = os.path.join(REPO, "tools.json")
-PORT = 8765
 
-# Entorno para los subprocesos: nos aseguramos de que brew/node esten en el PATH.
 ENV = dict(os.environ)
 ENV["PATH"] = ":".join([
     "/opt/homebrew/bin", "/opt/homebrew/sbin",
@@ -39,6 +41,15 @@ ENV["PATH"] = ":".join([
 ])
 ENV.setdefault("HOME", os.path.expanduser("~"))
 
+# Estado del servidor (cierre a prueba de balas)
+STATE = {
+    "last_ping": time.time(),
+    "armed": False,          # el watchdog solo actua tras el primer latido
+    "watchdog": True,        # apagar si se cortan los latidos (= "cerrar todo al salir")
+    "close_terminal": True,  # cerrar la ventana de Terminal al salir
+    "timeout": 7,            # segundos sin latido antes de autoapagar
+}
+
 
 def load_tools():
     with open(TOOLS_FILE, encoding="utf-8") as f:
@@ -46,21 +57,18 @@ def load_tools():
 
 
 def is_installed(tool):
-    """Corre el 'check' del tool; True si retorna codigo 0."""
     chk = tool.get("check")
     if not chk:
         return False
     try:
         r = subprocess.run(chk, shell=True, env=ENV,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                           timeout=15)
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
         return r.returncode == 0
     except Exception:
         return False
 
 
 def subst(cmd, inputs):
-    """Reemplaza {REPO} y {clave} de forma SEGURA (shell-quoted) en un comando."""
     if cmd is None:
         return None
     out = cmd.replace("{REPO}", shlex.quote(REPO))
@@ -70,7 +78,6 @@ def subst(cmd, inputs):
 
 
 def stream_cmd(cmd, emit):
-    """Ejecuta un comando y manda cada linea de salida a emit(). Devuelve el returncode."""
     emit({"type": "log", "line": "$ " + cmd})
     try:
         p = subprocess.Popen(cmd, shell=True, env=ENV, cwd=ENV["HOME"],
@@ -85,13 +92,80 @@ def stream_cmd(cmd, emit):
     return p.wait()
 
 
+# ───────────────── cierre total ─────────────────
+
+def close_own_terminal():
+    """Cierra la ventana de Terminal cuyo tty es el nuestro (best-effort)."""
+    tty = None
+    for fd in (0, 1, 2):
+        try:
+            tty = os.ttyname(fd)
+            break
+        except Exception:
+            continue
+    if not tty:
+        return
+    asc = (
+        'delay 0.4\n'
+        'tell application "Terminal"\n'
+        '  repeat with w in windows\n'
+        '    repeat with t in tabs of w\n'
+        '      try\n'
+        '        if tty of t is "%s" then close w saving no\n'
+        '      end try\n'
+        '    end repeat\n'
+        '  end repeat\n'
+        'end tell' % tty
+    )
+    try:
+        subprocess.Popen(["osascript", "-e", asc], env=ENV,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception:
+        pass
+
+
+def do_shutdown():
+    if STATE.get("close_terminal"):
+        close_own_terminal()
+    time.sleep(0.15)
+    os._exit(0)
+
+
+def kill_other_macforge():
+    """Mata otros procesos installer.py (sesiones anteriores), no a este."""
+    me = os.getpid()
+    killed = 0
+    try:
+        out = subprocess.check_output(["pgrep", "-f", "installer.py"], text=True)
+        for pid in out.split():
+            try:
+                pid = int(pid)
+                if pid != me:
+                    os.kill(pid, 9)
+                    killed += 1
+            except Exception:
+                pass
+    except Exception:
+        pass
+    return killed
+
+
+def watchdog_loop():
+    while True:
+        time.sleep(2)
+        if STATE["armed"] and STATE["watchdog"]:
+            if time.time() - STATE["last_ping"] > STATE["timeout"]:
+                do_shutdown()
+
+
+# ───────────────── servidor HTTP ─────────────────
+
 class Handler(http.server.BaseHTTPRequestHandler):
-    protocol_version = "HTTP/1.0"  # cierre por respuesta -> streaming simple y robusto
+    protocol_version = "HTTP/1.0"
 
     def log_message(self, *a):
-        pass  # silencioso
+        pass
 
-    # ---------- helpers ----------
     def _send(self, code, body, ctype="application/json; charset=utf-8"):
         if isinstance(body, (dict, list)):
             body = json.dumps(body, ensure_ascii=False)
@@ -101,14 +175,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.wfile.write(body)
+        except Exception:
+            pass
 
     def _serve_file(self, path):
-        # seguridad: solo dentro de ui/
         full = os.path.normpath(os.path.join(UI_DIR, path.lstrip("/")))
         if not full.startswith(UI_DIR) or not os.path.isfile(full):
-            self._send(404, {"error": "no encontrado"})
-            return
+            return self._send(404, {"error": "no encontrado"})
         ext = os.path.splitext(full)[1].lower()
         ctype = {".html": "text/html; charset=utf-8",
                  ".css": "text/css; charset=utf-8",
@@ -117,33 +192,54 @@ class Handler(http.server.BaseHTTPRequestHandler):
         with open(full, "rb") as f:
             self._send(200, f.read(), ctype)
 
-    # ---------- GET ----------
     def do_GET(self):
         path = urlparse(self.path).path
-        if path == "/" or path == "":
+        if path in ("/", ""):
             return self._serve_file("index.html")
         if path == "/api/tools":
             data = load_tools()
             for t in data["tools"]:
                 t["installed"] = is_installed(t)
             return self._send(200, data)
+        if path == "/api/ping":
+            STATE["last_ping"] = time.time()
+            STATE["armed"] = True
+            return self._send(200, {"ok": True})
         if path == "/api/gh-login":
             return self._gh_login()
+        if path == "/api/panic":
+            n = kill_other_macforge()
+            return self._send(200, {"ok": True, "killed": n})
+        if path == "/api/update":
+            cmd = "git -C %s pull --ff-only 2>&1" % shlex.quote(REPO)
+            r = subprocess.run(cmd, shell=True, env=ENV, capture_output=True, text=True)
+            return self._send(200, {"ok": r.returncode == 0, "output": (r.stdout or "") + (r.stderr or "")})
         if path == "/api/quit":
             self._send(200, {"ok": True})
-            threading.Thread(target=lambda: (time.sleep(0.4), os._exit(0))).start()
+            threading.Thread(target=do_shutdown, daemon=True).start()
             return
         return self._serve_file(path)
 
-    # ---------- POST ----------
     def do_POST(self):
         path = urlparse(self.path).path
         if path == "/api/run":
             return self._run()
-        self._send(404, {"error": "no encontrado"})
+        if path == "/api/config":
+            length = int(self.headers.get("Content-Length", 0))
+            body = json.loads(self.rfile.read(length) or "{}")
+            if "watchdog" in body:
+                STATE["watchdog"] = bool(body["watchdog"])
+            if "close_terminal" in body:
+                STATE["close_terminal"] = bool(body["close_terminal"])
+            return self._send(200, {"ok": True, "state": {
+                "watchdog": STATE["watchdog"], "close_terminal": STATE["close_terminal"]}})
+        if path == "/api/quit":   # sendBeacon llega como POST
+            self._send(200, {"ok": True})
+            threading.Thread(target=do_shutdown, daemon=True).start()
+            return
+        return self._send(404, {"error": "no encontrado"})
 
     def _gh_login(self):
-        """Abre una Terminal real para el login seguro de GitHub (interactivo)."""
         asc = 'tell application "Terminal" to do script "gh auth login --git-protocol https --web"'
         try:
             subprocess.Popen(["osascript", "-e", 'tell application "Terminal" to activate',
@@ -157,10 +253,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(length) or "{}")
         selected = body.get("selected", [])
         all_inputs = body.get("inputs", {})
-
         tools = {t["id"]: t for t in load_tools()["tools"]}
 
-        # respuesta en streaming (NDJSON: un objeto JSON por linea)
         self.send_response(200)
         self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
         self.end_headers()
@@ -177,47 +271,46 @@ class Handler(http.server.BaseHTTPRequestHandler):
             tool = tools.get(tid)
             if not tool:
                 continue
-            emit({"type": "step", "tool": tid, "name": tool["name"],
-                  "i": i, "total": total})
+            emit({"type": "step", "tool": tid, "name": tool["name"], "i": i, "total": total})
             ok = True
             inputs = all_inputs.get(tid, {})
-
-            # 1) instalar (si hace falta y no esta ya instalado)
             if tool.get("install") and not is_installed(tool):
-                rc = stream_cmd(subst(tool["install"], inputs), emit)
-                ok = (rc == 0)
+                ok = (stream_cmd(subst(tool["install"], inputs), emit) == 0)
             elif tool.get("install"):
                 emit({"type": "log", "line": "Ya estaba instalado, no se reinstala."})
-
-            # 2) configurar (ej. git user.name/email) — siempre que haya config
             if ok and tool.get("config"):
                 for c in tool["config"]:
-                    rc = stream_cmd(subst(c, inputs), emit)
-                    if rc != 0:
+                    if stream_cmd(subst(c, inputs), emit) != 0:
                         ok = False
                         break
-
             emit({"type": "result", "tool": tid, "ok": ok})
-
         emit({"type": "done"})
 
 
 def main():
     if not os.path.isdir(UI_DIR):
-        print("No encuentro la carpeta ui/. Ejecuta desde el proyecto.", file=sys.stderr)
+        print("No encuentro la carpeta ui/.", file=sys.stderr)
         sys.exit(1)
+
+    port = 8765
+    for p in range(8765, 8780):
+        with socket.socket() as s:
+            try:
+                s.bind(("127.0.0.1", p)); port = p; break
+            except OSError:
+                continue
+
     socketserver.TCPServer.allow_reuse_address = True
-    httpd = socketserver.ThreadingTCPServer(("127.0.0.1", PORT), Handler)
-    url = "http://localhost:%d/" % PORT
-    print("\n  MacForge corriendo en %s" % url)
-    print("  (Cierra esta ventana de Terminal o pulsa Ctrl-C para salir)\n")
-    threading.Thread(target=lambda: (time.sleep(0.8), webbrowser.open(url)),
-                     daemon=True).start()
+    httpd = socketserver.ThreadingTCPServer(("127.0.0.1", port), Handler)
+    url = "http://localhost:%d/" % port
+    threading.Thread(target=watchdog_loop, daemon=True).start()
+    print("\n  🔨 MacForge corriendo en %s" % url)
+    print("  (Al cerrar la pestaña del navegador, todo se apaga solo.)\n")
+    threading.Thread(target=lambda: (time.sleep(0.8), webbrowser.open(url)), daemon=True).start()
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
-        print("\n  Hasta luego!")
-        httpd.shutdown()
+        os._exit(0)
 
 
 if __name__ == "__main__":

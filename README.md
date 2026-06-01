@@ -74,6 +74,24 @@ macforge/
 > repo aparte y agrega una herramienta a `tools.json` que los clone/copie. Así el
 > instalador queda genérico y tu configuración personal vive separada.
 
+## ⚙️ Configuraciones
+
+Botón **⚙ Configuración** (arriba a la derecha). Incluye:
+
+- **🔴 Cierre y procesos**
+  - **Cerrar todo al salir** *(ON por defecto)* — al cerrar la pestaña/ventana, mata el servidor y **libera el puerto**. No queda nada en background.
+  - **Cerrar la ventana de Terminal al salir** — cierra también la ventana de arranque.
+  - **Auto-apagar al terminar la instalación**.
+  - **🧨 Matar procesos de MacForge anteriores** (botón de pánico).
+- **🎨 Interfaz** — tema (auto/oscuro/claro), ocultar ya instaladas, confirmar antes de instalar.
+- **📦 Instalación** — mostrar/ocultar log técnico, actualizar `tools.json` (git pull).
+
+### 🛡️ Cómo garantiza que NO queda nada corriendo
+La página manda un "latido" cada 2s. Si cierras (o se cae el navegador), los latidos se
+cortan y un *watchdog* apaga el servidor solo en ≤7s; además, al cerrar la pestaña se envía
+una señal instantánea de apagado. Resultado: **ni proceso, ni puerto, ni servidor**.
+(Quien quiera dejarlo en background puede desactivar "Cerrar todo al salir".)
+
 ## 🔐 Seguridad y privacidad
 
 - **No se guardan contraseñas ni tokens.** El login de GitHub usa `gh auth login` (oficial).

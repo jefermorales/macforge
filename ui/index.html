@@ -18,6 +18,7 @@
     <div class="header-actions">
       <button id="selectAll" class="ghost">Marcar faltantes</button>
       <button id="clearAll" class="ghost">Limpiar</button>
+      <button id="settingsBtn" class="ghost" title="Configuraciones">⚙ Configuración</button>
     </div>
   </header>
 
@@ -50,6 +51,66 @@
     <span>Todo es configurable en <code>tools.json</code> · Hecho para reutilizarse</span>
     <button id="quitBtn" class="ghost small">Salir</button>
   </footer>
+
+  <!-- Panel de Configuraciones -->
+  <div id="overlay" class="overlay hidden">
+    <div class="modal">
+      <div class="modal-head">
+        <h2>⚙ Configuraciones</h2>
+        <button id="closeSettings" class="ghost small">✕</button>
+      </div>
+      <div class="modal-body">
+
+        <section class="settings-group">
+          <h4>🔴 Cierre y procesos</h4>
+          <label class="switch-row">
+            <span><b>Cerrar todo al salir</b><small>Al cerrar la pestaña/ventana o dar "Salir", mata el servidor y libera el puerto. Nada queda en background.</small></span>
+            <input type="checkbox" id="set-closeOnExit" class="switch">
+          </label>
+          <label class="switch-row">
+            <span>Cerrar la ventana de Terminal al salir<small>También cierra la ventana negra de arranque.</small></span>
+            <input type="checkbox" id="set-closeTerminal" class="switch">
+          </label>
+          <label class="switch-row">
+            <span>Auto-apagar al terminar la instalación<small>Cuando acabe de instalar, se cierra solo.</small></span>
+            <input type="checkbox" id="set-autoQuitDone" class="switch">
+          </label>
+          <button id="panicBtn" class="danger">🧨 Matar procesos de MacForge anteriores</button>
+        </section>
+
+        <section class="settings-group">
+          <h4>🎨 Interfaz</h4>
+          <label class="switch-row">
+            <span>Tema</span>
+            <select id="set-theme" class="select">
+              <option value="auto">Automático</option>
+              <option value="dark">Oscuro</option>
+              <option value="light">Claro</option>
+            </select>
+          </label>
+          <label class="switch-row">
+            <span>Ocultar herramientas ya instaladas<small>Muestra solo lo que falta.</small></span>
+            <input type="checkbox" id="set-hideInstalled" class="switch">
+          </label>
+          <label class="switch-row">
+            <span>Confirmar antes de instalar<small>Pide un "¿seguro?" antes de ejecutar.</small></span>
+            <input type="checkbox" id="set-confirmInstall" class="switch">
+          </label>
+        </section>
+
+        <section class="settings-group">
+          <h4>📦 Instalación</h4>
+          <label class="switch-row">
+            <span>Mostrar detalle de comandos<small>El log técnico de lo que se ejecuta.</small></span>
+            <input type="checkbox" id="set-verbose" class="switch">
+          </label>
+          <button id="updateBtn" class="secondary">⬇ Actualizar lista de herramientas (git pull)</button>
+          <div id="updateMsg" class="update-msg"></div>
+        </section>
+
+      </div>
+    </div>
+  </div>
 
   <script src="/app.js"></script>
 </body>
